@@ -5,15 +5,19 @@ repository currently ships a deterministic product preview for web and Windows.
 
 ## Current status
 
-- Dashboard, dialpad, messages, calls, voicemail, contacts, campaigns, agents,
-  analytics, settings, and provider configuration screens are available with
-  fictional local demo data.
-- Calls and messages are simulated. No live telecom traffic leaves the app.
-- Provider cards describe required configuration, but production SIP/WebRTC,
-  SMS, emergency calling, and CRM connectivity are not implemented.
-- The app must not be represented as a production phone system until provider
-  registration, inbound and outbound calls, two-way audio, call lifecycle, and
-  reconnect behavior have been tested with a real provider.
+- **Live calling** through Twilio Voice in the browser (agent ID + PIN sign-in).
+- **Live dashboards**: Home, Calls, Analytics, Messages and Voicemail read real
+  call and text data from Twilio through the `powerline-api` Worker. There is
+  no sample data. When the Worker is not configured, each screen says so.
+- **Texting**: two-way SMS, automatic texts (missed call, no answer, after
+  call), STOP handling and a Do-Not-Contact list.
+- **Predictive dialer**: campaigns, CSV homeowner list upload, predictive or
+  power dialing, answering machine detection, abandon-rate cap, calling hours,
+  retries, and answered calls routed to an agent or to May.
+- **May**, the voice assistant (ElevenLabs), answers missed inbound calls and
+  can work campaigns. She doesn't announce that she's automated, and she
+  answers honestly if someone asks.
+- Native Android/iOS calling is not implemented; use the web app.
 
 ## Run locally
 
@@ -46,16 +50,23 @@ Manrope and JetBrains Mono are committed in `flutter_app/assets/fonts` for
 reproducible builds. Their Open Font License texts are in
 `flutter_app/assets/licenses`.
 
-## Live provider readiness (not a production launch)
+## Live setup
 
-The preview remains in demo mode unless a supported live integration is explicitly selected and configured. The Flutter web build accepts these non-secret compile-time settings:
+Three pieces work together:
+
+1. `twilio-functions/`: sign-in, browser voice tokens, inbound routing, May.
+   See `twilio-functions/ENVIRONMENT.md`.
+2. `powerline-api/`: live data, texting and the predictive dialer. See
+   `powerline-api/README.md`.
+3. `flutter_app/`: the web app. Build settings (non-secret):
 
 ```bash
 flutter build web --release --base-href /Powerline/ \
-  --dart-define=POWERLINE_VOICE_TOKEN_URL=https://YOUR-API.example.com/voice/token \
-  --dart-define=POWERLINE_SMS_URL=https://YOUR-API.example.com/sms
+  --dart-define=POWERLINE_VOICE_TOKEN_URL=https://<service>.twil.io/voice-token \
+  --dart-define=POWERLINE_CALLER_ID=+1XXXXXXXXXX \
+  --dart-define=POWERLINE_API_URL=https://<worker>.workers.dev
 ```
 
-These addresses must point to **your authenticated, server-side endpoints**. Never embed Twilio auth tokens, API secrets, or provider credentials in Dart defines or browser code. The token endpoint must authenticate the signed-in agent, issue short-lived scoped voice tokens, and apply rate limits. The SMS endpoint must enforce login, permission checks, recipient opt-in, suppression/DNC checks, send limits, abuse controls, and server-side provider authentication. Configure the proper callback URLs and CORS policy on that backend. A public browser-callable unauthenticated SMS relay is unsafe and must never be deployed.
-
-In the absence of these settings, the live voice and SMS integrations report missing configuration instead of presenting themselves as ready. A passing Flutter build is **not** a live call test. Validate provider activation, microphone permission, two-way audio, inbound routing, delivery receipts, STOP handling, and device reconnection before production use. The Twilio integration is web-only, and Android/iOS native calling still requires separate implementation and testing.
+The GitHub workflow reads these from repository variables of the same names.
+Never put Twilio auth tokens, API secrets or provider credentials in Dart
+defines or browser code. Do not use PowerLine for 911.

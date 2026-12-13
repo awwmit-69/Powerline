@@ -1,16 +1,18 @@
-// PUBLIC function /ai-call — starts an outbound AI-agent call to ONE consented lead.
+// PUBLIC function /ai-call — starts one outbound call answered by May.
 // Callers: the PowerLine app (form field `session`, allowed Origin) or a server
 // such as n8n (header `Authorization: Bearer <AI_OUTBOUND_TOKEN>`).
 //
 // POST fields:
 //   to                 lead phone (US/Canada; same dial rules as agents)
-//   consent_timestamp  ISO date/time the lead gave prior express written consent (required)
-//   consent_source     where consent was captured, e.g. "roofquote.com form" (required)
+//   attested           "1" when the caller confirmed (once, for their whole list) that
+//                      these numbers gave consent. Campaign lists carry the same
+//                      confirmation in powerline-api; there are no per-lead fields.
+//   consent_source     optional, logged when sent
 //   first_name         optional, used in the greeting
 //   vertical           optional: roofing | solar | insurance | hvac | general
 //   tz                 optional IANA zone of the lead (calling-hours check), e.g. America/Chicago
 //
-// Refuses: AI outbound off, no consent, DNC_NUMBERS match, outside AI_CALL_HOURS,
+// Refuses: AI outbound off, no list confirmation, DNC_NUMBERS match, outside AI_CALL_HOURS,
 // blocked destinations. The call itself is answered by /ai-connect.
 
 const crypto = require('crypto');
@@ -49,11 +51,11 @@ exports.handler = async function (context, event, callback) {
   if (!dest.ok) return reply(422, { error: 'bad_destination', reason: dest.reason, message: dest.message });
   if (ai.dncSet(context).has(dest.e164)) return reply(422, { error: 'do_not_call' });
 
-  // --- consent (FCC: AI-voice calls need prior express written consent) ---
-  const consentAt = Date.parse(String(event.consent_timestamp || ''));
+  // --- list-level confirmation (one tick per device in the app, or a server caller) ---
   const consentSource = String(event.consent_source || '').trim();
-  if (!consentAt || consentAt > Date.now() + 5 * 60 * 1000 || consentSource.length < 3) {
-    return reply(422, { error: 'consent_required', message: 'consent_timestamp and consent_source are required' });
+  const attested = ['1', 'true', 'yes'].includes(String(event.attested || '').toLowerCase());
+  if (actor !== 'server' && !attested && consentSource.length < 3) {
+    return reply(422, { error: 'attestation_required', message: 'Confirm once that your list gave consent.' });
   }
 
   // --- calling hours in the lead's time zone ---
@@ -81,7 +83,7 @@ exports.handler = async function (context, event, callback) {
       timeout: 30,
       timeLimit: parseInt(context.AI_MAX_CALL_SECONDS || '900', 10),
     });
-    console.log(`AI_CALL actor=${actor} npa=${dest.e164.slice(2, 5)} vertical=${vertical} consent_source=${consentSource.slice(0, 60)} sid=${call.sid}`);
+    console.log(`AI_CALL actor=${actor} npa=${dest.e164.slice(2, 5)} vertical=${vertical} consent=${consentSource ? consentSource.slice(0, 60) : (attested ? 'list-attested' : 'server')} sid=${call.sid}`);
     return reply(200, { ok: true, callSid: call.sid });
   } catch (err) {
     console.log(`AI_CALL_FAIL actor=${actor} code=${err && err.code}`);

@@ -1,4 +1,4 @@
-/// Device management panel + multi-device ring simulation trigger.
+/// Device management panel: which browsers ring and get notifications.
 library;
 
 import 'package:flutter/material.dart';
@@ -23,76 +23,24 @@ class DevicesPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = stateOf(ref);
     final repo = ref.read(appRepositoryProvider);
-    final ring = ref.watch(ringSimProvider);
 
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Row(
+        const Row(
           children: [
-            const Text(
+            Text(
               'Devices',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(width: 8),
-            const DemoBadge(label: 'LOCAL SIMULATION'),
-            const Spacer(),
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.ring_volume, size: 16),
-              label: const Text('Simulate multi-device ring'),
-              onPressed: () => ref
-                  .read(ringSimProvider.notifier)
-                  .simulateRing('+13145550142'),
             ),
           ],
         ),
         const SizedBox(height: 4),
         const Text(
-          'These are simulated device records. No real remote device is connected. Presence and ring events are generated locally.',
+          'Inbound calls ring every browser that is signed in with an agent ID. '
+          'Use these switches to choose what each one rings and notifies for.',
           style: TextStyle(fontSize: 11, color: PowerlineColors.textSecondary),
         ),
-        if (ring.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Card(
-            color: PowerlineColors.raised,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Ring simulation events',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  for (final e in ring)
-                    Row(
-                      children: [
-                        Icon(
-                          e.status == 'ringing'
-                              ? Icons.ring_volume
-                              : Icons.check_circle,
-                          size: 14,
-                          color: e.status == 'ringing'
-                              ? PowerlineColors.stateRinging
-                              : PowerlineColors.stateConnected,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${e.deviceName}: ${e.status}',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  TextButton(
-                    onPressed: () =>
-                        ref.read(ringSimProvider.notifier).clearEvents(),
-                    child: const Text('Clear'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
         const SizedBox(height: 10),
         for (final d in s.devices)
           Card(

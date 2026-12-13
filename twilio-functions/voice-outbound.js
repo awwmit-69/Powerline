@@ -15,6 +15,35 @@ exports.handler = function (context, event, callback) {
     return callback(null, rejectTwiml(twiml, 'This agent is not authorized to place calls.'));
   }
 
+  const worker = String(context.WORKER_URL || '').replace(/\/$/, '');
+
+  // Predictive dialer seat: the agent sits in their own conference and the
+  // dialer (powerline-api) bridges answered leads into it.
+  const to = String(event.To || '');
+  if (to.startsWith('seat:')) {
+    const campaignId = to.slice(5).replace(/[^\w-]/g, '').slice(0, 40);
+    if (!worker) {
+      console.log(`VOICE_OUT agent=${agentId} reject=no_worker`);
+      return callback(null, rejectTwiml(twiml, 'The dialer is not set up yet.'));
+    }
+    console.log(`VOICE_OUT agent=${agentId} seat=${campaignId}`);
+    const qs = `c=${encodeURIComponent(campaignId)}&agent=${encodeURIComponent(agentId)}&leg=${encodeURIComponent(event.CallSid || '')}`;
+    const dial = twiml.dial({ timeLimit: 14400 });
+    dial.conference(
+      {
+        beep: false,
+        startConferenceOnEnter: true,
+        endConferenceOnExit: true,
+        waitUrl: '',
+        statusCallback: `${worker}/twilio/seat?${qs}`,
+        statusCallbackEvent: 'start end',
+        statusCallbackMethod: 'POST',
+      },
+      `seat-${agentId}`,
+    );
+    return callback(null, twiml);
+  }
+
   const result = checkDestination(event.To, context.CALLER_ID);
   if (!result.ok) {
     console.log(`VOICE_OUT agent=${agentId} reject=${result.reason}`);
@@ -28,6 +57,18 @@ exports.handler = function (context, event, callback) {
     timeout: 45,
     timeLimit: parseInt(context.MAX_CALL_SECONDS || '3600', 10),
   });
-  dial.number(result.e164);
+  if (worker) {
+    // Lets the live feed show hand-dialed calls as they ring, connect and end.
+    dial.number(
+      {
+        statusCallback: `${worker}/twilio/agent-call`,
+        statusCallbackEvent: 'answered completed',
+        statusCallbackMethod: 'POST',
+      },
+      result.e164,
+    );
+  } else {
+    dial.number(result.e164);
+  }
   return callback(null, twiml);
 };
