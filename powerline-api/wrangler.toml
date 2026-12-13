@@ -1,13 +1,13 @@
 # PowerLine API: live data, SMS, campaigns and the predictive dialer.
 # Secrets are set with `wrangler secret put NAME`, never in this file.
-name = "powerline-api"
+name = "powerline-live"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "powerline"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_name = "powerline-live"
+database_id = "2c473fe8-4b7e-418a-a3f8-cb1c7aa2032b"
 
 [[durable_objects.bindings]]
 name = "DIALER"
@@ -19,9 +19,10 @@ new_sqlite_classes = ["Dialer"]
 
 [vars]
 # Non-secret settings. Override in the Cloudflare dashboard if needed.
-ALLOWED_ORIGINS = "https://awwmit-69.github.io"
+ALLOWED_ORIGINS = "https://awwmit-69.github.io,https://powerline.azdglobal.com"
 COMPANY_NAME = "AZD Global"
 DEFAULT_TZ = "America/New_York"
 CALL_HOURS = "8-21"
-# TWILIO_ACCOUNT_SID, CALLER_ID, FUNCTIONS_BASE (https://<service>.twil.io),
-# MESSAGING_SERVICE_SID (optional) are set as vars or secrets in the dashboard.
+# Deployed at https://powerline-live.shahedul.workers.dev (Dec 13, 2026).
+CALLER_ID = "+16073337825"
+FUNCTIONS_BASE = "https://powerline-sip-8162.twil.io"
