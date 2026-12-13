@@ -1,14 +1,9 @@
-// Do not expose an unauthenticated Twilio Functions SMS relay publicly.
-// Outbound SMS must be sent from an authenticated PowerLine backend with
-// authorization, consent/suppression checks, and rate limits. The old
-// implementation allowed arbitrary callers to send billable SMS from the
-// Twilio account and must not be deployed as a public function.
+// /sms is retired. Outbound texts go through powerline-api POST /api/sms, which
+// checks the agent session, STOP list and quiet hours, and logs delivery status.
 exports.handler = function (context, event, callback) {
   const response = new Twilio.Response();
   response.appendHeader('Content-Type', 'application/json');
-  response.setStatusCode(503);
-  response.setBody({
-    error: 'SMS sending disabled pending authenticated server integration',
-  });
+  response.setStatusCode(410);
+  response.setBody({ error: 'moved', message: 'Texts are sent through powerline-api /api/sms.' });
   return callback(null, response);
 };

@@ -1,4 +1,4 @@
-/// End-to-end demo flows (19 scenarios). Runs against the repository +
+/// End-to-end local data flows. Runs against the repository +
 /// engines exactly as the app wires them, using in-memory persistence.
 ///
 /// Run on a host with Flutter:  flutter test integration_test/app_flow_test.dart
@@ -12,13 +12,8 @@ import 'package:powerline/data/repositories/app_repository.dart';
 import 'package:powerline/domain/models/enums.dart';
 import 'package:powerline/domain/models/models.dart';
 import 'package:powerline/domain/models/models2.dart';
-import 'package:powerline/engines/ai/agent_simulator.dart';
-import 'package:powerline/engines/ai/ai_providers.dart';
-import 'package:powerline/engines/call/demo_call_engine.dart';
 import 'package:powerline/engines/handoff/handoff_machine.dart';
-import 'package:powerline/engines/messaging/messaging_provider.dart';
 import 'package:powerline/engines/routing/routing.dart';
-import 'package:powerline/engines/voicemail/voicemail_providers.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -42,99 +37,6 @@ void main() {
       op: 'create',
     );
     expect(repo.state.contacts.any((c) => c.id == 'c_new'), isTrue);
-  });
-
-  test('2-3. place a demo call and save it', () async {
-    final engine = DemoCallEngine(tick: const Duration(milliseconds: 1))
-      ..scriptedOutcome = 'connected';
-    final id = await engine.placeCall('+12145559002');
-    await Future<void>.delayed(const Duration(milliseconds: 40));
-    await engine.callStates.first
-        .timeout(
-          const Duration(milliseconds: 50),
-          onTimeout: () => throw StateError('no state'),
-        )
-        .catchError((_) => null as dynamic);
-    repo.addCall(
-      CallRecord(
-        id: id,
-        direction: CallDirection.outbound,
-        remoteE164: '+12145559002',
-        startedAt: DateTime.now(),
-        answeredAt: DateTime.now(),
-        durationSeconds: 30,
-        disposition: 'contacted',
-      ),
-    );
-    expect(repo.state.calls.any((c) => c.id == id), isTrue);
-    await engine.dispose();
-  });
-
-  test('4-5. receive simulated inbound call and miss it', () async {
-    final engine = DemoCallEngine(tick: const Duration(milliseconds: 1));
-    final id = engine.simulateInbound('+13145559003');
-    repo.addCall(
-      CallRecord(
-        id: id,
-        direction: CallDirection.inbound,
-        remoteE164: '+13145559003',
-        startedAt: DateTime.now(),
-        finalState: CallState.voicemail,
-        disposition: 'missed',
-      ),
-    );
-    final rec = repo.state.calls.firstWhere((c) => c.id == id);
-    expect(rec.missed, isTrue);
-    await engine.dispose();
-  });
-
-  test('6-7. generate voicemail, then transcribe it', () async {
-    final tp = DemoTranscriptionProvider();
-    final r = await tp.transcribe('assets/audio/demo_voicemail.wav#vm1');
-    repo.addVoicemail(
-      Voicemail(
-        id: 'vm_new',
-        remoteE164: '+13145559003',
-        durationSeconds: 20,
-        transcript: r.text,
-        transcriptConfidence: r.confidence,
-        createdAt: DateTime.now(),
-      ),
-    );
-    expect(repo.state.voicemails.any((v) => v.id == 'vm_new'), isTrue);
-    expect(r.text.toLowerCase(), contains('simulated'));
-    expect(r.confidence, greaterThan(0.5));
-  });
-
-  test('8-9. send a demo message and receive a simulated reply', () async {
-    final conv = repo.ensureConversation('+12145559008');
-    final provider = DemoMessagingProvider(
-      tick: const Duration(milliseconds: 1),
-    );
-    final got = <MessagingEvent>[];
-    final sub = provider.events.listen(got.add);
-    repo.addMessage(
-      Message(
-        id: 'out1',
-        conversationId: conv.id,
-        direction: CallDirection.outbound,
-        body: 'appointment?',
-        state: MessageState.sending,
-        createdAt: DateTime.now(),
-      ),
-    );
-    await provider.sendSms(
-      OutboundMessageRequest(
-        to: '+12145559008',
-        from: '+12145550100',
-        body: 'appointment?',
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 30));
-    expect(got.any((e) => e.kind == 'delivery'), isTrue);
-    expect(got.any((e) => e.kind == 'inbound'), isTrue);
-    await sub.cancel();
-    await provider.dispose();
   });
 
   test('10-11. mark DNC and confirm campaign-queue exclusion', () {
@@ -183,40 +85,6 @@ void main() {
       ),
     );
     expect(repo.state.appointments.any((a) => a.id == 'ap_it'), isTrue);
-  });
-
-  test('14-15. run simulated AI call and escalate to human', () async {
-    final sim = AgentSimulator(mockAnthropicLlm());
-    const agent = AiAgent(
-      id: 'ag_it',
-      name: 'IT Agent',
-      greeting: 'hi (simulated)',
-    );
-    final result = await sim.run(agent, SimPersona.wantsHuman);
-    expect(result.escalatedToHuman, isTrue);
-    repo.addCall(
-      CallRecord(
-        id: 'cl_ai',
-        direction: CallDirection.inbound,
-        remoteE164: '+15005550199',
-        agentKind: AgentKind.ai,
-        aiAgentId: agent.id,
-        startedAt: DateTime.now(),
-        durationSeconds: 30,
-        disposition: result.outcome,
-      ),
-    );
-    repo.addHandoff(
-      HandoffEvent(
-        id: 'ho_it',
-        callRecordId: 'cl_ai',
-        kind: HandoffKind.aiRequestsHuman,
-        fromParty: 'ai',
-        toParty: 'human',
-        createdAt: DateTime.now(),
-      ),
-    );
-    expect(repo.state.handoffs.any((h) => h.id == 'ho_it'), isTrue);
   });
 
   test('16. transfer from human to AI (handoff machine)', () {

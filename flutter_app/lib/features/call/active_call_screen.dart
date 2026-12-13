@@ -1,5 +1,5 @@
-/// Active call overlay: call controls, notes, script, handoff, disposition.
-/// Supports both the local demo engine and live Twilio browser calls.
+/// Active call overlay for live Twilio browser calls: mute, keypad, notes,
+/// script, appointment/callback and hang up.
 library;
 
 import 'package:flutter/material.dart';
@@ -11,7 +11,6 @@ import '../../data/repositories/app_repository.dart';
 import '../../domain/models/enums.dart';
 import '../../domain/models/models2.dart';
 import '../../engines/call/call_engine.dart';
-import '../../engines/handoff/handoff_machine.dart';
 import '../../providers.dart';
 import 'package:collection/collection.dart';
 
@@ -81,14 +80,11 @@ class _ActiveCallOverlayState extends ConsumerState<ActiveCallOverlay> {
               children: [
                 Row(
                   children: [
-                    if (isLive)
-                      const Chip(
-                        avatar: Icon(Icons.cloud_done, size: 14),
-                        label: Text('TWILIO LIVE'),
-                        visualDensity: VisualDensity.compact,
-                      )
-                    else
-                      const DemoBadge(label: 'DEMO CALL'),
+                    Chip(
+                      avatar: const Icon(Icons.cloud_done, size: 14),
+                      label: Text(isLive ? 'LIVE' : 'EXTERNAL'),
+                      visualDensity: VisualDensity.compact,
+                    ),
                     const Spacer(),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -132,8 +128,7 @@ class _ActiveCallOverlayState extends ConsumerState<ActiveCallOverlay> {
                   ),
                 Text(
                   '${snap.direction == CallDirection.inbound ? 'Inbound' : 'Outbound'} · '
-                  'via ${isLive ? '+1 605-205-8454' : (s.numbers.firstOrNull?.label ?? 'demo number')} · '
-                  'provider: ${isLive ? 'Twilio Voice' : 'Demo'}',
+                  'via ${s.numbers.firstOrNull?.label ?? 'your Twilio number'}',
                   style: const TextStyle(
                     fontSize: 11,
                     color: PowerlineColors.textSecondary,
@@ -152,21 +147,12 @@ class _ActiveCallOverlayState extends ConsumerState<ActiveCallOverlay> {
                     Text(
                       isLive
                           ? 'Live encrypted browser audio'
-                          : 'Quality: n/a (simulated)',
+                          : 'Call placed outside the app',
                       style: const TextStyle(
                         fontSize: 11,
                         color: PowerlineColors.textSecondary,
                       ),
                     ),
-                    const Spacer(),
-                    if (snap.recording)
-                      const Text(
-                        'REC (marker only)',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: PowerlineColors.stateFailed,
-                        ),
-                      ),
                   ],
                 ),
                 const Divider(height: 20),
@@ -182,58 +168,10 @@ class _ActiveCallOverlayState extends ConsumerState<ActiveCallOverlay> {
                       onTap: () => ctrl.toggleMute(),
                     ),
                     _Ctl(
-                      icon: snap.onHold ? Icons.play_arrow : Icons.pause,
-                      label: snap.onHold ? 'Resume' : 'Hold',
-                      active: snap.onHold,
-                      onTap: isLive
-                          ? null
-                          : () => snap.onHold ? ctrl.resume() : ctrl.hold(),
-                      disabledNote: isLive ? 'not enabled on trial' : null,
-                    ),
-                    _Ctl(
                       icon: Icons.dialpad,
                       label: 'Keypad',
                       active: showKeypad,
                       onTap: () => setState(() => showKeypad = !showKeypad),
-                    ),
-                    const _Ctl(
-                      icon: Icons.volume_up,
-                      label: 'Speaker',
-                      disabledNote: 'placeholder',
-                    ),
-                    _Ctl(
-                      icon: Icons.phone_forwarded,
-                      label: 'Transfer',
-                      onTap: isLive
-                          ? null
-                          : () => ctrl.transfer('ring-group:sales'),
-                      disabledNote: isLive ? 'not enabled on trial' : null,
-                    ),
-                    const _Ctl(
-                      icon: Icons.group_add,
-                      label: 'Add',
-                      disabledNote: 'demo marker',
-                    ),
-                    _Ctl(
-                      icon: snap.recording
-                          ? Icons.stop_circle
-                          : Icons.fiber_manual_record,
-                      label: snap.recording ? 'Stop rec' : 'Record',
-                      onTap: isLive
-                          ? null
-                          : () => snap.recording
-                              ? ref
-                                  .read(demoCallEngineProvider)
-                                  .stopRecording(snap.callId)
-                              : ref
-                                  .read(demoCallEngineProvider)
-                                  .startRecording(snap.callId),
-                      disabledNote: isLive ? 'not enabled on trial' : null,
-                    ),
-                    _Ctl(
-                      icon: Icons.smart_toy_outlined,
-                      label: 'AI handoff',
-                      onTap: () => _handoffToAi(session),
                     ),
                   ],
                 ),
@@ -343,29 +281,6 @@ class _ActiveCallOverlayState extends ConsumerState<ActiveCallOverlay> {
     );
   }
 
-  void _handoffToAi(CallSession session) {
-    final machine = session.handoff;
-    if (machine.fire(
-      HandoffTrigger.humanHandsToAi,
-      reason: 'operator chose AI handoff',
-    )) {
-      machine.fire(HandoffTrigger.aiTransferComplete);
-      ref.read(callSessionProvider.notifier).recordHandoff(
-            HandoffKind.humanToAi,
-            'operator chose AI handoff',
-            'human:you',
-            'ai:Demo AI Agent',
-          );
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Simulated: call handed to AI agent (recorded as handoff event)',
-          ),
-        ),
-      );
-    }
-  }
-
   void _schedule(
     BuildContext context, {
     required bool isAppointment,
@@ -449,18 +364,16 @@ class _Ctl extends StatelessWidget {
   final String label;
   final bool active;
   final VoidCallback? onTap;
-  final String? disabledNote;
   const _Ctl({
     required this.icon,
     required this.label,
     this.active = false,
     this.onTap,
-    this.disabledNote,
   });
 
   @override
   Widget build(BuildContext context) {
-    final btn = Column(
+    return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton.filledTonal(
@@ -474,9 +387,6 @@ class _Ctl extends StatelessWidget {
         Text(label, style: const TextStyle(fontSize: 10)),
       ],
     );
-    return disabledNote == null
-        ? btn
-        : Tooltip(message: disabledNote!, child: btn);
   }
 }
 
@@ -522,7 +432,7 @@ class _TerminalBarState extends ConsumerState<_TerminalBar> {
 
   @override
   Widget build(BuildContext context) {
-    final label = widget.isLive ? 'Call ended' : 'Demo call ended';
+    const label = 'Call ended';
     return Positioned(
       right: 16,
       bottom: 16,

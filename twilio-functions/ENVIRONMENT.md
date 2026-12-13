@@ -68,6 +68,8 @@ Additional environment variables (set in the Functions console, never in Git):
 | `ALLOWED_ORIGINS` | `https://awwmit-69.github.io` (comma-separated) |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`, `TWIML_APP_SID` | as above |
 | `CALLER_ID`, `SIP_DOMAIN`, `SIP_USERS`, `MAX_CALL_SECONDS`, `RING_SECONDS`, `VM_MAX_SECONDS` | calling config |
+| `WORKER_URL` | URL of the deployed `powerline-api` Worker. Turns on inbound text storage, missed-call texts, voicemail transcripts and dialer agent seats |
+| `WEBHOOK_KEY` | shared secret, same value as the Worker's `WEBHOOK_KEY` |
 
 Build the web app with
 `--dart-define=POWERLINE_VOICE_TOKEN_URL=https://<service>.twil.io/voice-token`.

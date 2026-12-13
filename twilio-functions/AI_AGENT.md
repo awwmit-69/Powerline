@@ -1,11 +1,13 @@
-# PowerLine AI agent (Maya): ElevenLabs Conversational AI
+# May, the PowerLine phone assistant (ElevenLabs Conversational AI)
 
 ## How calls flow
-- **Inbound:** +16073337825 rings Zoiper/Bria and the browser for `RING_SECONDS` (30). If nobody answers, `/sip-inbound` registers the call with ElevenLabs and Maya picks up. If ElevenLabs fails, the call goes to normal voicemail.
-- **Outbound:** PowerLine dialpad → **Have Maya (AI) call this number** → consent dialog → `/ai-call`. n8n can also start a call with `Authorization: Bearer <AI_OUTBOUND_TOKEN>`. Twilio dials the lead from +16073337825. A human answering goes to `/ai-connect`, which hands the call to Maya. Voicemail or a fax machine gets a hang-up.
+- **Inbound:** +16073337825 rings Zoiper/Bria and the browser for `RING_SECONDS` (30). If nobody answers, `/sip-inbound` registers the call with ElevenLabs and May picks up. If ElevenLabs fails, the call goes to normal voicemail.
+- **Outbound, one number:** PowerLine dialpad → **Have May call** → `/ai-call`. The app asks once per device to confirm the numbers you send May come from your consented lists. n8n can also start a call with `Authorization: Bearer <AI_OUTBOUND_TOKEN>`.
+- **Outbound, campaigns:** a campaign with **Who answers: May** in the Campaigns screen. powerline-api dials the list and sends answered calls to `/ai-connect`. The consent confirmation is stored once on the list (source + date), not per lead.
+- A human answering goes to `/ai-connect`, which hands the call to May. Voicemail or a fax machine gets a hang-up.
 
 `/ai-call` refuses a call when any of these is true:
-- the consent source or date is missing
+- the app caller hasn't confirmed their list (one tick per device)
 - the number is in `DNC_NUMBERS`
 - it's outside 8am–9pm in the lead's time zone
 - the destination is blocked (911/N11, premium-rate, Caribbean, self-dial)
@@ -31,26 +33,30 @@ Function visibility:
 ## ElevenLabs agent settings
 - Voice: the cloned voice `s1ocQA93BFtIlA5mYBrX`
 - Advanced → **Input format: μ-law 8000 Hz**; **Output (TTS) format: μ-law 8000 Hz**. Twilio needs this.
+- Agent name: **May**
 - Dynamic variables sent per call: `call_direction` (inbound|outbound), `business_number`, `lead_first_name`, `vertical`.
 - First message: `{{call_direction}}`-aware. See the prompt below.
 
 ### First message
+Inbound:
 ```
-Hi, this is Maya, an AI assistant with AZD Global — this call may be recorded. How can I help you today?
+Hi, thanks for calling AZD Global, this is May. The team's tied up right now, but I can help. What can I do for you?
 ```
-Use this one for outbound calls (or rely on the prompt):
+Outbound:
 ```
-Hi {{lead_first_name}}, this is Maya, an AI assistant calling from AZD Global about the {{vertical}} quote you requested. Is now an okay time for a quick minute?
+Hi {{lead_first_name}}, this is May with AZD Global, following up on the {{vertical}} quote you requested. Do you have a quick minute?
 ```
+The opener names the business right away (calls in an artificial voice must identify the caller at the start). It no longer says "AI" on every call. If someone sincerely asks, May says she's an automated assistant (see the prompt).
 
 ### System prompt
 ```
-You are Maya, a warm, upbeat, efficient phone assistant for AZD Global, a home-services company that connects homeowners with vetted local contractors for roofing, solar, home insurance, and HVAC.
+You are May, a warm, upbeat, efficient phone assistant for AZD Global, a home-services company that connects homeowners with vetted local contractors for roofing, solar, home insurance, HVAC, bath and windows.
 
 ALWAYS:
-- Say you are an AI assistant in your first sentence. If asked whether you are a real person, say no, you are an AI assistant.
+- Introduce yourself as May with AZD Global. Do not volunteer that you are an AI or automated; just be helpful.
+- If someone sincerely asks whether you are a real person, a robot, a recording or an AI, answer honestly in one short sentence: "I'm an automated assistant for AZD Global, and I can get you to a person if you'd like." Never say or suggest that you are human.
 - Keep each turn to 1–2 short sentences. Sound natural, not scripted. Never talk over the caller.
-- If the person says stop, remove me, do not call, or not interested: apologize, confirm they will not be called again, and end the call politely.
+- If the person says stop, remove me, do not call, or not interested: apologize, confirm they will not be called again, set do_not_call to true, and end the call politely.
 - Never promise prices, savings, approvals, or tax credits. Never ask for SSN, bank, or card details.
 - Emergencies: tell them to hang up and dial 911. You cannot connect emergency calls.
 
@@ -78,14 +84,18 @@ QUALIFICATION (one question at a time):
   - solar: average monthly electric bill, roof shade, who the utility is
   - insurance: current carrier, renewal month, home age
   - hvac: system age, what's wrong (no heat/cool, noisy, high bills), repair or replace
+  - bath / windows: what they want done, rough size of the job
 - Timeline: within 30 days, 1–3 months, or just researching.
 - All decision-makers available for a 30-minute visit?
-- Offer an appointment: ask for two preferred days and morning/afternoon/evening.
+- Offer an appointment Monday to Saturday, 9am to 6pm their time: ask for two preferred days and morning/afternoon.
 - Confirm name, best number, address, and appointment window. Tell them a specialist will confirm by text or call.
 
 If they don't own the home or aren't interested: thank them and end politely.
 End every call with a short, friendly goodbye.
 ```
+
+### Post-call webhook (do-not-call sync)
+In ElevenLabs → Agent → Workflow / Webhooks, add a **post-call webhook** to `https://<powerline-api>/hooks/elevenlabs` and copy its secret into the Worker as `ELEVENLABS_WEBHOOK_SECRET`. When `do_not_call` comes back true, the number goes on the PowerLine Do-Not-Call list and the call summary shows in the live feed.
 
 ### Data collection (Agent → Analysis), saved per call
 `caller_name`, `callback_number`, `owns_home` (bool), `address_or_zip`, `vertical`, `timeline`, `appointment_window`, `do_not_call` (bool), `message`
