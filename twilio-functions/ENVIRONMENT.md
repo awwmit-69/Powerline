@@ -57,6 +57,8 @@ identifiers, secrets, phone numbers, voice recordings, or private voice IDs.
 | `/voice-outbound` | Protected | TwiML App Voice URL; agent + dial-rule checks; caller ID = `CALLER_ID` |
 | `/sip-outbound` | Protected | SIP Domain handler for Zoiper/Bria |
 | `/sip-inbound` | Protected | Number voice URL; rings softphones + signed-in browsers, then voicemail |
+| `/call-status` | Protected | Call status callback; logs finished calls to the Airtable CRM |
+| `/airtable` | Private | Airtable CRM logging helpers (from `airtable.private.js`) |
 
 Additional environment variables (set in the Functions console, never in Git):
 
@@ -72,3 +74,43 @@ Additional environment variables (set in the Functions console, never in Git):
 Build the web app with
 `--dart-define=POWERLINE_VOICE_TOKEN_URL=https://<service>.twil.io/voice-token`.
 Tests: `cd twilio-functions && npm install && npm test`.
+
+## CRM logging to Airtable (AZD Command CRM)
+
+Every call and text that goes through PowerLine is logged to the Airtable base
+**AZD Command CRM**. One row per call or text goes to **Conversations**, and the
+caller is added to **Contacts** (matched by phone). Logging is best-effort: if
+Airtable is slow, down or not configured, calls and texts work exactly as before.
+
+What gets logged:
+- **Inbound calls:** answered (with duration), missed and picked up by Maya, or voicemail (with the recording link). Logged by `/sip-inbound`.
+- **Outbound calls** from the browser app or Zoiper/Bria: outcome and duration, via `/call-status`, which is attached as the dialed leg's status callback.
+- **Maya's outbound AI calls:** outcome and duration, via `/call-status?ai=1`.
+- **Inbound texts and WhatsApp messages,** including STOP opt-outs. Logged by `/incoming-sms`.
+
+| Variable | Value | Secret |
+| --- | --- | --- |
+| `AIRTABLE_TOKEN` | Airtable personal access token (starts `pat`) | **yes** |
+| `AIRTABLE_BASE_ID` | `appm8VF1VzJvdHMO8` | no |
+| `AIRTABLE_CONVERSATIONS_TABLE` | `tbl71cHjvPl7TU09V` (table "Conversations") | no |
+| `AIRTABLE_CONTACTS_TABLE` | `tblOJBCSFa36Z3GYJ` (table "Contacts") | no |
+| `AIRTABLE_TIMEOUT_MS` | optional, default `2500` | no |
+
+Function visibility:
+- `/airtable`: Private (from `airtable.private.js`)
+- `/call-status`: Protected
+
+### Owner setup (about 5 minutes)
+
+1. Go to https://airtable.com/create/tokens and click **Create new token**.
+2. Name it `PowerLine CRM logging`.
+3. Under **Scopes**, add `data.records:read` and `data.records:write`.
+4. Under **Access**, add only the base **AZD Command CRM**.
+5. Click **Create token** and copy it (it starts with `pat`). Airtable shows it only once.
+6. In the Twilio Console, open **Functions and Assets → Services**, open the PowerLine service, and go to **Settings & More → Environment Variables**.
+7. Add the four variables from the table above, pasting the token as `AIRTABLE_TOKEN`.
+8. Add `airtable.private.js` (visibility **Private**) and `call-status.js` (visibility **Protected**), then click **Deploy All**.
+9. Make sure the phone number's **A message comes in** webhook points to `/incoming-sms`.
+10. Test: text the PowerLine number, then call it. Within a few seconds a row appears in **Conversations** and a contact appears in **Contacts**.
+
+To turn logging off, delete `AIRTABLE_TOKEN`. Nothing else changes.

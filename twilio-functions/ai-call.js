@@ -72,7 +72,8 @@ exports.handler = async function (context, event, callback) {
     const client = require('twilio')(context.TWILIO_API_KEY_SID, context.TWILIO_API_KEY_SECRET, {
       accountSid: context.TWILIO_ACCOUNT_SID,
     });
-    const call = await client.calls.create({
+    const crm = require(Runtime.getFunctions()['airtable'].path);
+    const params = {
       to: dest.e164,
       from: context.CALLER_ID,
       url: `https://${context.DOMAIN_NAME}/ai-connect?${qs.toString()}`,
@@ -80,7 +81,13 @@ exports.handler = async function (context, event, callback) {
       machineDetection: 'Enable',
       timeout: 30,
       timeLimit: parseInt(context.AI_MAX_CALL_SECONDS || '900', 10),
-    });
+    };
+    if (crm.enabled(context) && context.DOMAIN_NAME) {
+      params.statusCallback = `https://${context.DOMAIN_NAME}/call-status?ai=1`;
+      params.statusCallbackEvent = ['completed'];
+      params.statusCallbackMethod = 'POST';
+    }
+    const call = await client.calls.create(params);
     console.log(`AI_CALL actor=${actor} npa=${dest.e164.slice(2, 5)} vertical=${vertical} consent_source=${consentSource.slice(0, 60)} sid=${call.sid}`);
     return reply(200, { ok: true, callSid: call.sid });
   } catch (err) {

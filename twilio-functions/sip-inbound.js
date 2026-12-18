@@ -6,6 +6,12 @@
 
 exports.handler = function (context, event, callback) {
   const { parseAgents } = require(Runtime.getFunctions()['dialrules'].path);
+  const crm = require(Runtime.getFunctions()['airtable'].path);
+  // Best-effort CRM log; resolves (never rejects) before we answer Twilio.
+  const log = (entry) =>
+    crm.enabled(context)
+      ? crm.logConversation(context, { channel: 'Call', direction: 'Inbound', phone: event.From, sid: event.CallSid, ...entry }).catch(() => null)
+      : Promise.resolve(null);
   const twiml = new Twilio.twiml.VoiceResponse();
   const say = (text) => twiml.say({ voice: 'Polly.Joanna' }, text);
 
@@ -21,7 +27,12 @@ exports.handler = function (context, event, callback) {
     console.log(`VOICEMAIL sid=${event.CallSid} rec=${event.RecordingSid || 'none'} dur=${event.RecordingDuration || 0}`);
     say('Thank you. Your message has been recorded. Goodbye.');
     twiml.hangup();
-    return callback(null, twiml);
+    return log({
+      status: 'voicemail',
+      duration: event.RecordingDuration,
+      recordingUrl: event.RecordingUrl,
+      agent: 'Voicemail',
+    }).then(() => callback(null, twiml));
   }
 
   // Second pass: <Dial action> after the ring attempt finished.
@@ -29,7 +40,7 @@ exports.handler = function (context, event, callback) {
     console.log(`DIAL_RESULT status=${event.DialCallStatus} sid=${event.CallSid}`);
     if (event.DialCallStatus === 'completed' || event.DialCallStatus === 'answered') {
       twiml.hangup();
-      return callback(null, twiml);
+      return log({ status: 'answered', duration: event.DialCallDuration }).then(() => callback(null, twiml));
     }
     // Nobody picked up: hand the caller to the AI agent if it's configured.
     const ai = require(Runtime.getFunctions()['ai'].path);
@@ -44,7 +55,8 @@ exports.handler = function (context, event, callback) {
           .then((aiXml) => {
             if (aiXml) {
               console.log(`AI_INBOUND sid=${event.CallSid}`);
-              return callback(null, ai.rawTwimlResponse(aiXml));
+              return log({ status: 'missed - answered by Maya (AI)', agent: 'Maya (AI)' }).then(() =>
+                callback(null, ai.rawTwimlResponse(aiXml)));
             }
             return callback(null, voicemail());
           })

@@ -28,6 +28,15 @@ exports.handler = function (context, event, callback) {
     timeout: 45,
     timeLimit: parseInt(context.MAX_CALL_SECONDS || '3600', 10),
   });
-  dial.number(result.e164);
+  const crm = require(Runtime.getFunctions()['airtable'].path);
+  if (crm.enabled(context)) {
+    dial.number({
+      statusCallback: `/call-status?agent=${encodeURIComponent(agentId)}`,
+      statusCallbackEvent: 'completed',
+      statusCallbackMethod: 'POST',
+    }, result.e164);
+  } else {
+    dial.number(result.e164);
+  }
   return callback(null, twiml);
 };
