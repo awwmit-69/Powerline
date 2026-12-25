@@ -32,13 +32,11 @@ Secrets (`npx wrangler secret put NAME`):
 | Name | Value |
 | --- | --- |
 | `TWILIO_ACCOUNT_SID` | `AC...` |
-| `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` | an API key (`SK...`) for REST calls |
-| `TWILIO_AUTH_TOKEN` | used only to check Twilio webhook signatures |
+| `TWILIO_AUTH_TOKEN` | checks Twilio webhook signatures, and signs REST calls when no API key is set |
+| `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` | optional API key (`SK...`) for REST calls |
 | `SESSION_SECRET` | **the same value** as the Twilio Functions `SESSION_SECRET`, so one agent sign-in works for both |
-| `CALLER_ID` | your Twilio number, E.164 |
-| `FUNCTIONS_BASE` | `https://<service>.twil.io` (May and agent seats live there) |
-| `WEBHOOK_KEY` | 32+ random chars; the same value goes in the Functions `WEBHOOK_KEY` |
-| `AGENTS` | same list as the Functions `AGENTS` (`agentid:+1...`) |
+| `WEBHOOK_KEY` | optional; without it the server and Functions derive the same key from `SESSION_SECRET` |
+| `AGENTS` | optional; same list as the Functions `AGENTS` to limit which agents may use the API |
 | `MESSAGING_SERVICE_SID` | optional, `MG...`, A2P 10DLC registered |
 | `ELEVENLABS_WEBHOOK_SECRET` | optional, for May's post-call summaries |
 | `PUBLIC_BASE` | optional, the Worker's public URL if it sits behind a custom domain |
@@ -51,13 +49,12 @@ npx wrangler deploy
 
 Then:
 
-1. Twilio Functions: set `WORKER_URL` (the Worker URL) and `WEBHOOK_KEY`, and
-   redeploy. That turns on inbound text storage, missed-call texts,
+1. Twilio Functions: set `WORKER_URL` (the Worker URL) and redeploy. That turns on inbound text storage, missed-call texts,
    voicemail transcripts and agent seats.
 2. Your Twilio number's **Messaging** webhook stays on the Functions
    `/incoming-sms`, which forwards to the Worker.
-3. GitHub: set the repository variable `POWERLINE_API_URL` to the Worker URL
-   so the web build talks to it.
+3. The app and web build default to https://powerline-live.shahedul.workers.dev;
+   set the repository variable `POWERLINE_API_URL` only if the server moves.
 
 ## Endpoints
 

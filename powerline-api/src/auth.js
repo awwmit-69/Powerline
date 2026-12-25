@@ -72,6 +72,23 @@ export async function checkMediaToken(secret, sid, token, nowSec = Math.floor(Da
 }
 
 // Signs a session the same way /auth-verify does (used by tests only).
+// Shared key for Functions -> server hooks. WEBHOOK_KEY wins when set; otherwise
+// both sides derive the same key from SESSION_SECRET, so no extra secret is needed.
+export async function hookKey(env) {
+  if (env.WEBHOOK_KEY) return String(env.WEBHOOK_KEY);
+  if (!env.SESSION_SECRET || String(env.SESSION_SECRET).length < 32) return '';
+  const mac = await hmac(String(env.SESSION_SECRET), 'powerline-hooks');
+  return [...mac].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function sameString(a, b) {
+  a = String(a || ''); b = String(b || '');
+  if (!a || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 export async function signSessionForTest(payload, secret, ttl = 3600) {
   const now = Math.floor(Date.now() / 1000);
   const h = bytesToB64url(enc.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));

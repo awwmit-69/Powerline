@@ -5,15 +5,17 @@
 
 exports.handler = async function (context, event, callback) {
   const empty = new Twilio.twiml.MessagingResponse();
+  const { hookKey } = require(Runtime.getFunctions()['session'].path);
   const worker = String(context.WORKER_URL || '').replace(/\/$/, '');
-  if (!worker || !context.WEBHOOK_KEY) {
-    console.log('SMS_IN no WORKER_URL/WEBHOOK_KEY, message not stored');
+  const key = hookKey(context);
+  if (!worker || !key) {
+    console.log('SMS_IN no WORKER_URL or SESSION_SECRET, message not stored');
     return callback(null, empty);
   }
   try {
     const r = await fetch(`${worker}/hooks/sms-inbound`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-PowerLine-Key': context.WEBHOOK_KEY },
+      headers: { 'Content-Type': 'application/json', 'X-PowerLine-Key': key },
       body: JSON.stringify({
         sid: event.MessageSid, from: event.From, to: event.To, body: event.Body, numMedia: event.NumMedia,
         optOutType: event.OptOutType,

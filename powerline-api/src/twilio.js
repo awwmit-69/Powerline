@@ -1,9 +1,12 @@
-// Minimal Twilio REST client for Workers (fetch + API key basic auth).
+// Minimal Twilio REST client for Workers (fetch + basic auth).
 
 export function twilioClient(env) {
   const base = (env.TWILIO_API_BASE || 'https://api.twilio.com').replace(/\/$/, '');
   const account = env.TWILIO_ACCOUNT_SID;
-  const auth = 'Basic ' + btoa(`${env.TWILIO_API_KEY_SID}:${env.TWILIO_API_KEY_SECRET}`);
+  // An API key pair is preferred; the account SID + auth token also work.
+  const user = env.TWILIO_API_KEY_SID && env.TWILIO_API_KEY_SECRET ? env.TWILIO_API_KEY_SID : account;
+  const pass = env.TWILIO_API_KEY_SID && env.TWILIO_API_KEY_SECRET ? env.TWILIO_API_KEY_SECRET : env.TWILIO_AUTH_TOKEN;
+  const auth = 'Basic ' + btoa(`${user}:${pass}`);
   const root = `${base}/2010-04-01/Accounts/${account}`;
 
   async function request(method, path, params) {

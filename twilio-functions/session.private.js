@@ -70,4 +70,12 @@ function originAllowed(context, event) {
   return allowedOrigins(context).includes(origin);
 }
 
-module.exports = { sign, verify, jsonResponse, originAllowed };
+// Key for calls to the PowerLine server's /hooks. WEBHOOK_KEY wins when set;
+// otherwise it is derived from SESSION_SECRET exactly as the server does.
+function hookKey(context) {
+  if (context.WEBHOOK_KEY) return String(context.WEBHOOK_KEY);
+  if (!context.SESSION_SECRET || String(context.SESSION_SECRET).length < 32) return '';
+  return crypto.createHmac('sha256', String(context.SESSION_SECRET)).update('powerline-hooks').digest('hex');
+}
+
+module.exports = { sign, verify, jsonResponse, originAllowed, hookKey };

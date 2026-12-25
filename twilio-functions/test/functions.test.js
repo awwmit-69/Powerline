@@ -215,6 +215,18 @@ test('incoming-sms forwards to powerline-api and sends no reply', async () => {
   } finally { global.fetch = realFetch; }
 });
 
+test('incoming-sms derives the hook key from SESSION_SECRET when WEBHOOK_KEY is unset', async () => {
+  const realFetch = global.fetch;
+  const seen = [];
+  global.fetch = async (url, init) => { seen.push({ url, init }); return { ok: true, status: 204 }; };
+  try {
+    const c = { ...ctx, WORKER_URL: 'https://api.example.com' };
+    await run('incoming-sms.js', { From: '+15551234567', Body: 'hi', MessageSid: 'SM2' }, c);
+    const expected = require('crypto').createHmac('sha256', ctx.SESSION_SECRET).update('powerline-hooks').digest('hex');
+    assert.equal(seen[0].init.headers['X-PowerLine-Key'], expected);
+  } finally { global.fetch = realFetch; }
+});
+
 test('missed call notifies powerline-api', async () => {
   const realFetch = global.fetch;
   const seen = [];

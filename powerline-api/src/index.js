@@ -2,7 +2,7 @@
 // - /api/*     the PowerLine app (Bearer session from Twilio Functions /auth-verify)
 // - /twilio/*  Twilio webhooks (X-Twilio-Signature checked with TWILIO_AUTH_TOKEN)
 // - /hooks/*   server-to-server hooks (Twilio Functions, ElevenLabs)
-import { verifySession, validTwilioSignature, mediaToken, checkMediaToken } from './auth.js';
+import { verifySession, validTwilioSignature, mediaToken, checkMediaToken, hookKey, sameString } from './auth.js';
 import { twilioClient } from './twilio.js';
 import { normalizeUs, dialable } from './phone.js';
 import { toCallRow, summarizeCalls, isActive, startOfDay } from './calls.js';
@@ -796,7 +796,8 @@ async function inboundSms(env, { from: rawFrom, body: rawBody }) {
 
 // ---------- server hooks ----------
 async function handleHooks(env, request, path) {
-  const keyOk = Boolean(env.WEBHOOK_KEY) && request.headers.get('X-PowerLine-Key') === env.WEBHOOK_KEY;
+  const expectedKey = await hookKey(env);
+  const keyOk = Boolean(expectedKey) && sameString(request.headers.get('X-PowerLine-Key'), expectedKey);
   if (path === '/hooks/sms-inbound') {
     if (!keyOk) return new Response('Forbidden', { status: 403 });
     await inboundSms(env, await readJson(request));

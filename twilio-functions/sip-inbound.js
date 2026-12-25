@@ -19,10 +19,12 @@ exports.handler = function (context, event, callback) {
   // Tells powerline-api about a missed call (live feed + optional missed-call text).
   // Never blocks or breaks the call: failures are logged and ignored.
   function notifyMissed(outcome) {
-    if (!context.WORKER_URL || !context.WEBHOOK_KEY) return Promise.resolve();
+    const { hookKey } = require(Runtime.getFunctions()['session'].path);
+    const key = hookKey(context);
+    if (!context.WORKER_URL || !key) return Promise.resolve();
     return fetch(`${String(context.WORKER_URL).replace(/\/$/, '')}/hooks/missed-call`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-PowerLine-Key': context.WEBHOOK_KEY },
+      headers: { 'Content-Type': 'application/json', 'X-PowerLine-Key': key },
       body: JSON.stringify({ from: event.From, callSid: event.CallSid, outcome }),
     })
       .then((r) => { if (!r.ok) console.log(`MISSED_HOOK status=${r.status}`); })
