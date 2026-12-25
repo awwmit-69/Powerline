@@ -13,7 +13,10 @@ import 'live_models.dart';
 import 'powerline_api.dart';
 
 /// Base URL of the Cloudflare Worker, for example https://powerline-api.example.workers.dev
-const powerlineApiUrl = String.fromEnvironment('POWERLINE_API_URL');
+const powerlineApiUrl = String.fromEnvironment(
+  'POWERLINE_API_URL',
+  defaultValue: 'https://powerline-live.shahedul.workers.dev',
+);
 
 class PowerlineApi {
   final PowerlineApiTransport transport;

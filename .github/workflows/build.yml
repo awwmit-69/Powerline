@@ -64,9 +64,9 @@ jobs:
         env:
           POWERLINE_VOICE_TOKEN_URL: ${{ vars.POWERLINE_VOICE_TOKEN_URL || 'https://powerline-sip-8162.twil.io/voice-token' }}
           POWERLINE_CALLER_ID: ${{ vars.POWERLINE_CALLER_ID || '+16073337825' }}
-          # URL of the deployed powerline-api Worker (live dashboards, dialer, texts).
-          # Set the repository variable POWERLINE_API_URL once the Worker is deployed.
-          POWERLINE_API_URL: ${{ vars.POWERLINE_API_URL || '' }}
+          # The deployed PowerLine server (live dashboards, dialer, texts).
+          # Override with the repository variable POWERLINE_API_URL if it moves.
+          POWERLINE_API_URL: ${{ vars.POWERLINE_API_URL || 'https://powerline-live.shahedul.workers.dev' }}
         run: >
           flutter build web --release --base-href /Powerline/
           --dart-define=POWERLINE_VOICE_TOKEN_URL="$POWERLINE_VOICE_TOKEN_URL"
