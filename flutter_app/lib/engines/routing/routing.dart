@@ -103,8 +103,7 @@ RoutingDecision routeInboundCall({
         case 'ai-agent':
           return RoutingDecision(
             action: 'ai-agent',
-            explanation:
-                'Rule "${rule.name}": outside business hours -> AI agent',
+            explanation: 'Rule "${rule.name}": outside business hours -> May',
           );
         case 'forward':
           return RoutingDecision(
@@ -130,7 +129,7 @@ RoutingDecision routeInboundCall({
       case RoutingStrategy.aiFirst:
         return RoutingDecision(
           action: 'ai-agent',
-          explanation: 'Rule "${rule.name}": AI answers first',
+          explanation: 'Rule "${rule.name}": May answers first',
         );
       case RoutingStrategy.forwardAfterDelay:
       case RoutingStrategy.forwardWhenBusy:
@@ -175,8 +174,7 @@ RoutingDecision routeInboundCall({
           if (rule.strategy == RoutingStrategy.aiOverflow) {
             return RoutingDecision(
               action: 'ai-agent',
-              explanation:
-                  'Rule "${rule.name}": no humans available -> AI overflow',
+              explanation: 'Rule "${rule.name}": no humans available -> May',
             );
           }
           continue;

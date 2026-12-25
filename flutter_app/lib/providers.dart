@@ -1,5 +1,5 @@
-/// Riverpod wiring: repository, engines, active-call session controller,
-/// inbound-call simulator, device presence, global search.
+/// Riverpod wiring: repository, the live Twilio call engine, the active-call
+/// session controller and global search.
 library;
 
 import 'dart:async';
@@ -12,16 +12,9 @@ import 'data/repositories/app_repository.dart';
 import 'domain/models/enums.dart';
 import 'domain/models/models.dart';
 import 'domain/models/models2.dart';
-import 'engines/ai/agent_simulator.dart';
-import 'engines/ai/ai_providers.dart';
 import 'engines/call/call_engine.dart';
-import 'engines/call/demo_call_engine.dart';
-import 'engines/call/mock_engines.dart';
 import 'engines/call/twilio_call_engine.dart';
 import 'engines/handoff/handoff_machine.dart';
-import 'engines/messaging/messaging_provider.dart';
-import 'engines/routing/routing.dart';
-import 'engines/voicemail/voicemail_providers.dart';
 import 'package:collection/collection.dart';
 
 final snapshotStoreProvider = Provider<SnapshotStore>(
@@ -45,12 +38,6 @@ AppState stateOf(WidgetRef ref) =>
     ref.watch(appStateProvider).valueOrNull ?? const AppState();
 
 // ---- Engines ----
-final demoCallEngineProvider = Provider<DemoCallEngine>((ref) {
-  final e = DemoCallEngine();
-  ref.onDispose(() => e.dispose());
-  return e;
-});
-
 final twilioCallEngineProvider = Provider<TwilioCallEngine>((ref) {
   final engine = TwilioCallEngine();
   ref.onDispose(() => engine.dispose());
@@ -58,38 +45,7 @@ final twilioCallEngineProvider = Provider<TwilioCallEngine>((ref) {
 });
 
 final allCallEnginesProvider = Provider<List<CallEngine>>(
-  (ref) => [
-    ref.watch(demoCallEngineProvider),
-    ref.watch(twilioCallEngineProvider),
-    ExternalDialerCallEngine(),
-    MockSipCallEngine(),
-    MockSignalMashCallEngine(),
-    MockTwilioCallEngine(),
-    MockVonageCallEngine(),
-    MockAsteriskCallEngine(),
-    MockVicidialCallEngine(),
-    MockAiVoiceCallEngine(),
-  ],
-);
-
-final demoMessagingProvider = Provider<DemoMessagingProvider>((ref) {
-  final p = DemoMessagingProvider();
-  ref.onDispose(() => p.dispose());
-  return p;
-});
-
-final twilioMessagingProvider = Provider<TwilioMessagingProvider>((ref) {
-  final provider = TwilioMessagingProvider();
-  ref.onDispose(() => provider.dispose());
-  return provider;
-});
-
-final transcriptionProvider = Provider<TranscriptionProvider>(
-  (ref) => DemoTranscriptionProvider(),
-);
-
-final agentSimulatorProvider = Provider<AgentSimulator>(
-  (ref) => AgentSimulator(mockAnthropicLlm()),
+  (ref) => [ref.watch(twilioCallEngineProvider)],
 );
 
 // ---- Active call session ----
@@ -106,7 +62,7 @@ class CallSession {
     this.campaignId,
     required this.handoff,
     this.notes = '',
-    this.providerId = 'demo',
+    this.providerId = 'twilio',
   });
 
   CallSession copyWith({ActiveCallSnapshot? snapshot, String? notes}) =>
@@ -158,28 +114,8 @@ class CallSessionController extends Notifier<CallSession?> {
     _repo.notify('call', 'Incoming call', 'From ${snap.remoteE164}');
   }
 
-  CallEngine get _engine => _activeEngine ?? ref.read(demoCallEngineProvider);
+  CallEngine get _engine => _activeEngine ?? ref.read(twilioCallEngineProvider);
   AppRepository get _repo => ref.read(appRepositoryProvider);
-
-  Future<void> placeDemoCall(
-    String e164, {
-    String? fromNumberId,
-    String? campaignId,
-  }) async {
-    if (_repo.isDnc(e164)) {
-      _repo.notify('warning', 'Call blocked', '$e164 is on the DNC list.');
-      return;
-    }
-    _activeEngine = ref.read(demoCallEngineProvider);
-    final callId = await _engine.placeCall(e164, fromNumberId: fromNumberId);
-    _attach(
-      callId,
-      e164,
-      CallDirection.outbound,
-      campaignId: campaignId,
-      providerId: 'demo',
-    );
-  }
 
   Future<void> placeLiveCall(
     String e164, {
@@ -199,14 +135,6 @@ class CallSessionController extends Notifier<CallSession?> {
       campaignId: campaignId,
       providerId: 'twilio',
     );
-  }
-
-  void simulateInbound(String fromE164) {
-    final demo = ref.read(demoCallEngineProvider);
-    _activeEngine = demo;
-    final callId = demo.simulateInbound(fromE164);
-    _attach(callId, fromE164, CallDirection.inbound, providerId: 'demo');
-    _repo.notify('call', 'Incoming demo call', 'From $fromE164');
   }
 
   void _attach(
@@ -272,43 +200,15 @@ class CallSessionController extends Notifier<CallSession?> {
       finalState: snap.state,
     );
     _repo.addCall(record);
-    if (snap.state == CallState.voicemail) {
-      _generateVoicemail(record);
-    }
-    if (record.missed) {
-      _repo.notify('call', 'Missed demo call', 'From ${snap.remoteE164}');
-    }
-  }
-
-  Future<void> _generateVoicemail(CallRecord record) async {
-    final vmId = newId('vm');
-    final tp = ref.read(transcriptionProvider);
-    final result = await tp.transcribe(
-      'assets/audio/demo_voicemail.wav#${record.id}',
-    );
-    _repo.addVoicemail(
-      Voicemail(
-        id: vmId,
-        callRecordId: record.id,
-        remoteE164: record.remoteE164,
-        durationSeconds: 24,
-        transcript: result.text,
-        transcriptConfidence: result.confidence,
-        createdAt: DateTime.now(),
-      ),
-    );
-    _repo.updateCall(record.copyWith(voicemailId: vmId));
   }
 
   // Call controls — delegate to engine.
   Future<void> accept() async => _engine.acceptCall(state!.snapshot.callId);
   Future<void> reject() async => _engine.rejectCall(state!.snapshot.callId);
-  Future<void> sendToVoicemail() async {
-    final engine = _engine;
-    if (engine is DemoCallEngine) {
-      await engine.sendToVoicemail(state!.snapshot.callId);
-    }
-  }
+
+  /// Declining a live call lets Twilio roll it to May or voicemail.
+  Future<void> sendToVoicemail() async =>
+      _engine.rejectCall(state!.snapshot.callId);
 
   Future<void> end() async => _engine.endCall(state!.snapshot.callId);
   Future<void> hold() async => _engine.hold(state!.snapshot.callId);
@@ -352,54 +252,6 @@ class CallSessionController extends Notifier<CallSession?> {
 final callSessionProvider =
     NotifierProvider<CallSessionController, CallSession?>(
   CallSessionController.new,
-);
-
-// ---- Multi-device ring simulation ----
-class RingSimEvent {
-  final String deviceId;
-  final String deviceName;
-  final String status; // ringing | stopped | answered-elsewhere
-  const RingSimEvent(this.deviceId, this.deviceName, this.status);
-}
-
-class DevicePresenceSimulator extends Notifier<List<RingSimEvent>> {
-  @override
-  List<RingSimEvent> build() => const [];
-
-  Future<void> simulateRing(String remoteE164) async {
-    final repo = ref.read(appRepositoryProvider);
-    final hours = repo.state.businessHours;
-    final decision = routeInboundCall(
-      rules: repo.state.routingRules,
-      devices: repo.state.devices,
-      hours: hours,
-      localNow: DateTime.now(),
-    );
-    if (decision.action != 'ring') {
-      state = [RingSimEvent('router', decision.explanation, decision.action)];
-      return;
-    }
-    final devices = repo.state.devices
-        .where((d) => decision.ringDeviceIds.contains(d.id))
-        .toList();
-    state = [for (final d in devices) RingSimEvent(d.id, d.name, 'ringing')];
-    await Future<void>.delayed(const Duration(seconds: 2));
-    state = [
-      for (final d in devices)
-        RingSimEvent(
-          d.id,
-          d.name,
-          d.isThisDevice ? 'answered-here' : 'answered-elsewhere',
-        ),
-    ];
-  }
-
-  void clearEvents() => state = const [];
-}
-
-final ringSimProvider =
-    NotifierProvider<DevicePresenceSimulator, List<RingSimEvent>>(
-  DevicePresenceSimulator.new,
 );
 
 // ---- Global search ----
@@ -461,7 +313,7 @@ List<SearchHit> globalSearch(AppState s, String query) {
   }
   for (final a in s.agents) {
     if (a.name.toLowerCase().contains(q)) {
-      hits.add(SearchHit('AI Agent', a.name, a.role, '/agents'));
+      hits.add(SearchHit('May', a.name, a.role, '/agents'));
     }
   }
   for (final ap in s.appointments) {

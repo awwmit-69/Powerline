@@ -15,14 +15,13 @@ import '../search/search_palette.dart';
 
 const _navItems = [
   ('/home', Icons.dashboard_outlined, 'Home'),
-  ('/workspaces', Icons.space_dashboard_outlined, 'Rep Views'),
   ('/dialpad', Icons.dialpad, 'Dialpad'),
   ('/messages', Icons.chat_bubble_outline, 'Messages'),
   ('/calls', Icons.call_outlined, 'Calls'),
   ('/voicemail', Icons.voicemail, 'Voicemail'),
   ('/contacts', Icons.people_outline, 'Contacts'),
   ('/campaigns', Icons.campaign_outlined, 'Campaigns'),
-  ('/agents', Icons.smart_toy_outlined, 'AI Agents'),
+  ('/agents', Icons.record_voice_over_outlined, 'May'),
   ('/analytics', Icons.insights_outlined, 'Analytics'),
   ('/settings', Icons.settings_outlined, 'Settings'),
 ];
@@ -131,12 +130,6 @@ class AppShell extends ConsumerWidget {
                           onTap: () => context.go(_navItems[i].$1),
                         ),
                     ],
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: DemoBadge(
-                    label: 'TWILIO CALLING LIVE · AI/SMS TEST MODE',
                   ),
                 ),
               ],

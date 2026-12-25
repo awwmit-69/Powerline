@@ -1,5 +1,5 @@
-/// Dialpad: formatting, contact lookup, caller-ID selection, demo call /
-/// external dialer / copy, simulate-inbound helper.
+/// Dialpad: live Twilio calls from the browser, the phone's own dialer,
+/// contact lookup, and having May call a number.
 library;
 
 import 'package:flutter/material.dart';
@@ -27,7 +27,7 @@ class DialpadScreen extends ConsumerStatefulWidget {
 class _DialpadScreenState extends ConsumerState<DialpadScreen> {
   String digits = '';
   String? callerIdNumberId;
-  String mode = 'twilio'; // twilio | demo | external
+  String mode = 'twilio'; // twilio | external
 
   void _append(String d) => setState(() => digits += d);
   void _backspace() => setState(
@@ -87,35 +87,23 @@ class _DialpadScreenState extends ConsumerState<DialpadScreen> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (mode == 'demo')
-                              const DemoBadge()
-                            else
-                              Flexible(
-                                child: Chip(
-                                  avatar: Icon(
-                                    mode == 'twilio' && liveReady
-                                        ? Icons.cloud_outlined
-                                        : Icons.info_outline,
-                                    size: 14,
-                                  ),
-                                  label: Text(
-                                    mode == 'twilio'
-                                        ? (liveReady
-                                            ? 'TWILIO CONFIGURED'
-                                            : 'TWILIO NOT READY')
-                                        : 'EXTERNAL DIALER',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  visualDensity: VisualDensity.compact,
+                            Flexible(
+                              child: Chip(
+                                avatar: Icon(
+                                  mode == 'twilio' && liveReady
+                                      ? Icons.cloud_outlined
+                                      : Icons.info_outline,
+                                  size: 14,
                                 ),
-                              ),
-                            const SizedBox(width: 8),
-                            Tooltip(
-                              message: 'Demo provider: local simulation only',
-                              child: Icon(
-                                Icons.circle,
-                                size: 10,
-                                color: PowerlineColors.stateRinging,
+                                label: Text(
+                                  mode == 'twilio'
+                                      ? (liveReady
+                                          ? 'TWILIO CONFIGURED'
+                                          : 'TWILIO NOT READY')
+                                      : 'EXTERNAL DIALER',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                visualDensity: VisualDensity.compact,
                               ),
                             ),
                           ],
@@ -252,10 +240,9 @@ class _DialpadScreenState extends ConsumerState<DialpadScreen> {
                       SegmentedButton<String>(
                         segments: const [
                           ButtonSegment(value: 'twilio', label: Text('Twilio')),
-                          ButtonSegment(value: 'demo', label: Text('Demo')),
                           ButtonSegment(
                             value: 'external',
-                            label: Text('OS dialer'),
+                            label: Text('Phone dialer'),
                           ),
                         ],
                         selected: {mode},
@@ -281,11 +268,7 @@ class _DialpadScreenState extends ConsumerState<DialpadScreen> {
                             : () => _call(normalized),
                         icon: const Icon(Icons.call),
                         label: Text(
-                          mode == 'twilio'
-                              ? 'Call live'
-                              : mode == 'demo'
-                                  ? 'Demo call'
-                                  : 'OS dialer',
+                          mode == 'twilio' ? 'Call' : 'Phone dialer',
                         ),
                       ),
                       OutlinedButton.icon(
@@ -364,27 +347,18 @@ class _DialpadScreenState extends ConsumerState<DialpadScreen> {
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: _aiCall,
-                      icon: const Icon(Icons.smart_toy_outlined, size: 16),
-                      label: const Text('Have Maya (AI) call this number'),
+                      icon: const Icon(Icons.record_voice_over_outlined,
+                          size: 16),
+                      label: const Text('Have May call this number'),
                     ),
                   ],
-                  if (mode == 'demo')
-                    OutlinedButton.icon(
-                      onPressed: () => ref
-                          .read(callSessionProvider.notifier)
-                          .simulateInbound('+13145550142'),
-                      icon: const Icon(Icons.phone_callback_outlined, size: 16),
-                      label: const Text('Simulate incoming demo call'),
-                    ),
                   const SizedBox(height: 6),
                   Text(
                     mode == 'twilio'
                         ? (liveReady
-                            ? 'Twilio endpoint configured. Live calling requires an active provider and a successful audio test. Emergency calls are NOT supported.'
-                            : 'Twilio is not configured. Supply a secure token endpoint before placing calls. Emergency calls are NOT supported.')
-                        : mode == 'demo'
-                            ? 'Demo mode: calls are simulated locally. No real person is contacted. Emergency calls are NOT supported.'
-                            : 'Opens your device telephone app. PowerLine does not place this call.',
+                            ? 'Calls go out from your browser on the AZD Global line. Emergency calls (911) are not supported.'
+                            : 'Twilio is not set up in this build, so calls cannot go out. Emergency calls (911) are not supported.')
+                        : 'Opens your phone\'s own dialer. PowerLine does not place this call.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 11,
@@ -412,13 +386,13 @@ class _DialpadScreenState extends ConsumerState<DialpadScreen> {
       await ref.read(twilioCallEngineProvider).startAiCall(e164);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Maya is calling $e164 now.')),
+          SnackBar(content: Text('May is calling $e164 now.')),
         );
       }
     } catch (error) {
       if (mounted && !'$error'.contains('cancelled')) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('AI call not started: $error')),
+          SnackBar(content: Text('May could not start the call: $error')),
         );
       }
     }
@@ -464,22 +438,16 @@ class _DialpadScreenState extends ConsumerState<DialpadScreen> {
       }
       return;
     }
-    if (mode == 'twilio') {
-      try {
-        await ref
-            .read(callSessionProvider.notifier)
-            .placeLiveCall(e164, fromNumberId: callerIdNumberId);
-      } catch (error) {
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text('Live call failed: $error')));
-        }
-      }
-    } else {
+    try {
       await ref
           .read(callSessionProvider.notifier)
-          .placeDemoCall(e164, fromNumberId: callerIdNumberId);
+          .placeLiveCall(e164, fromNumberId: callerIdNumberId);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Call failed: $error')));
+      }
     }
   }
 

@@ -395,7 +395,7 @@ class _ContactDetail extends ConsumerWidget {
                     ? null
                     : () => ref
                         .read(callSessionProvider.notifier)
-                        .placeDemoCall(p.e164),
+                        .placeLiveCall(p.e164),
                 icon: const Icon(Icons.call, size: 14),
                 label: Text('${p.label}: ${PhoneNumberUtil.format(p.e164)}'),
               ),

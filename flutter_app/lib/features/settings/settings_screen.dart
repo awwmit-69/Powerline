@@ -1,5 +1,5 @@
 /// Settings: profile, defaults, devices, routing, business hours, numbers,
-/// integrations, compliance (SMS/E911), backup/restore/export, demo reset.
+/// integrations, compliance (SMS/E911), backup/restore/export.
 library;
 
 import 'package:flutter/material.dart';
@@ -9,7 +9,7 @@ import '../../core/theme/theme.dart';
 import '../../core/util/phone.dart';
 import '../../providers.dart';
 import '../devices/devices_panel.dart';
-import '../integrations/integrations_panel.dart';
+import 'live_server_panel.dart';
 import 'package:collection/collection.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -27,7 +27,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     ('numbers', Icons.tag, 'Phone numbers'),
     ('devices', Icons.devices, 'Devices'),
     ('routing', Icons.alt_route, 'Routing & hours'),
-    ('integrations', Icons.extension, 'Integrations'),
+    ('integrations', Icons.dns_outlined, 'Server & texting'),
     ('compliance', Icons.policy_outlined, 'Compliance & E911'),
     ('data', Icons.storage, 'Backup & data'),
   ];
@@ -61,7 +61,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             'numbers' => const _NumbersPanel(),
             'devices' => const DevicesPanel(),
             'routing' => const _RoutingPanel(),
-            'integrations' => const IntegrationsPanel(),
+            'integrations' => const LiveServerPanel(),
             'compliance' => const _CompliancePanel(),
             'data' => const _DataPanel(),
             _ => const _GeneralPanel(),
@@ -201,17 +201,17 @@ class _NumbersPanel extends ConsumerWidget {
               onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text(
-                    'Number search/purchase/porting requires a live telephony provider. Demo numbers are fictional.',
+                    'Buy, port or release numbers in the Twilio Console. This app uses the number set as the caller ID.',
                   ),
                 ),
               ),
-              child: const Text('Search / purchase (requires provider)'),
+              child: const Text('Manage numbers'),
             ),
           ],
         ),
         const SizedBox(height: 4),
         const Text(
-          'These are fictional demo numbers in the reserved 555 range. No real number has been provisioned.',
+          'Your Twilio number. Calls and texts go out from it, and inbound calls to it ring your browsers.',
           style: TextStyle(fontSize: 11, color: PowerlineColors.textSecondary),
         ),
         const SizedBox(height: 10),
@@ -229,7 +229,10 @@ class _NumbersPanel extends ConsumerWidget {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(width: 8),
-                      const DemoBadge(),
+                      const Chip(
+                        label: Text('TWILIO', style: TextStyle(fontSize: 9)),
+                        visualDensity: VisualDensity.compact,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -339,35 +342,6 @@ class _RoutingPanel extends ConsumerWidget {
                       style: const TextStyle(fontSize: 11),
                     ),
                   ),
-                const SizedBox(height: 6),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.play_circle_outline, size: 16),
-                  label: const Text('Test routing now (simulator)'),
-                  onPressed: () async {
-                    await ref
-                        .read(ringSimProvider.notifier)
-                        .simulateRing('+15005550142');
-                    final events = ref.read(ringSimProvider);
-                    if (!context.mounted) return;
-                    showDialog<void>(
-                      context: context,
-                      builder: (d) => AlertDialog(
-                        title: const Text('Routing simulation result'),
-                        content: Text(
-                          events
-                              .map((e) => '${e.deviceName}: ${e.status}')
-                              .join('\n'),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(d),
-                            child: const Text('OK'),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
               ],
             ),
           ),
@@ -470,10 +444,8 @@ class _CompliancePanel extends ConsumerWidget {
                 ),
                 SizedBox(height: 6),
                 Text(
-                  '• Powerline demo mode CANNOT place emergency calls. Do not rely on it for 911.\n'
-                  '• Live deployments must configure and validate an E911 address per number where legally required.\n'
-                  '• No emergency address is configured. Status: not-configured / not-validated.\n'
-                  '• Emergency calling is never simulated.',
+                  '• Do not use PowerLine for 911. Use a regular phone for emergencies.\n'
+                  '• If you ever enable emergency calling, set and validate an emergency address on the number in the Twilio Console first.',
                 ),
               ],
             ),
@@ -492,40 +464,15 @@ class _CompliancePanel extends ConsumerWidget {
                 ),
                 const SizedBox(height: 6),
                 _kv(
-                  'Brand registration',
-                  'not-submitted (requires live provider)',
+                  'A2P 10DLC',
+                  'Check in Twilio Console > Messaging > Regulatory Compliance. '
+                      'Carriers block texts from unregistered numbers (error 30034), and the Messages screen shows that error.',
                 ),
-                _kv('10DLC campaign', 'not-submitted (requires live provider)'),
-                _kv(
-                  'Toll-free verification',
-                  'not-submitted (requires live provider)',
-                ),
-                _kv(
-                  'Campaign use case',
-                  'customer care + appointment reminders (draft)',
-                ),
-                _kv('Opt-in method', 'verbal + web form (draft, unverified)'),
                 _kv(
                   'Opt-out keywords',
-                  'STOP, UNSUBSCRIBE, CANCEL, END, QUIT (enforced locally)',
+                  'STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT and similar (enforced on the server)',
                 ),
                 _kv('Help keywords', 'HELP, INFO'),
-                _kv(
-                  'Sample message',
-                  'Hi {firstName}, reminder about your inspection {date}. Reply STOP to opt out.',
-                ),
-                _kv(
-                  'Privacy policy / Terms',
-                  'placeholder links — set before live use',
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Nothing has been submitted to any registry. These are local drafts only.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: PowerlineColors.stateRinging,
-                  ),
-                ),
               ],
             ),
           ),
@@ -589,9 +536,9 @@ class _CompliancePanel extends ConsumerWidget {
                 SizedBox(height: 6),
                 Text(
                   '• You are responsible for lawful calling and messaging (TCPA, TSR, state law).\n'
-                  '• DNC and SMS opt-outs must be honored — Powerline enforces them locally.\n'
-                  '• AI calling may require disclosure and/or consent in your jurisdiction.\n'
-                  '• Call-recording consent laws vary by state; recording here is a demo marker only.\n'
+                  '• DNC and opt-outs are enforced by the dialer: STOP replies and "don\'t call me" dispositions suppress the number.\n'
+                  '• Some states require automated callers to say so when asked; May always answers honestly.\n'
+                  '• Call-recording consent laws vary by state.\n'
                   '• Carrier and provider acceptable-use rules apply to live traffic.\n'
                   '• Nothing in this app is legal advice; no compliance guarantees are made.',
                   style: TextStyle(fontSize: 12),
@@ -665,38 +612,6 @@ class _DataPanel extends ConsumerWidget {
                 title: const Text('Exports'),
                 subtitle: const Text(
                   'Contacts and Calls export from their tabs. Messages/voicemail/appointments/audit exports share the same CSV writer.',
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.restart_alt),
-                title: const Text('Reset demo data'),
-                subtitle: const Text(
-                  'Restores the original fictional seed. Your edits are lost.',
-                ),
-                trailing: OutlinedButton(
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (d) => AlertDialog(
-                      title: const Text('Reset demo data?'),
-                      content: const Text(
-                        'All local changes will be replaced by fresh demo data.',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(d),
-                          child: const Text('Cancel'),
-                        ),
-                        FilledButton(
-                          onPressed: () async {
-                            await repo.resetDemoData();
-                            if (d.mounted) Navigator.pop(d);
-                          },
-                          child: const Text('Reset'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  child: const Text('Reset'),
                 ),
               ),
               ListTile(

@@ -1,5 +1,5 @@
-/// Incoming demo-call overlay with answer/decline/voicemail + multi-device
-/// ring simulation display.
+/// Incoming live call overlay: answer or decline. A declined call rolls over
+/// to May, or to voicemail when May is off.
 library;
 
 import 'package:flutter/material.dart';
@@ -20,24 +20,10 @@ class IncomingCallOverlay extends ConsumerStatefulWidget {
 
 class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final session = ref.read(callSessionProvider);
-      if (session != null) {
-        ref
-            .read(ringSimProvider.notifier)
-            .simulateRing(session.snapshot.remoteE164);
-      }
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
     final session = ref.watch(callSessionProvider);
     if (session == null) return const SizedBox.shrink();
     final ctrl = ref.read(callSessionProvider.notifier);
-    final ringEvents = ref.watch(ringSimProvider);
     final s = stateOf(ref);
     final number = s.numbers.firstOrNull;
 
@@ -52,7 +38,15 @@ class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const DemoBadge(label: 'SIMULATED INCOMING CALL'),
+                const Text(
+                  'INCOMING CALL',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                    color: PowerlineColors.stateRinging,
+                  ),
+                ),
                 const SizedBox(height: 14),
                 CircleAvatar(
                   radius: 34,
@@ -85,37 +79,6 @@ class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
                     ),
                   ),
                 const SizedBox(height: 12),
-                if (ringEvents.isNotEmpty) ...[
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Multi-device ring (simulated):',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: PowerlineColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                  for (final e in ringEvents)
-                    Row(
-                      children: [
-                        Icon(
-                          e.status == 'ringing'
-                              ? Icons.ring_volume
-                              : Icons.smartphone,
-                          size: 12,
-                          color: e.status == 'ringing'
-                              ? PowerlineColors.stateRinging
-                              : PowerlineColors.textSecondary,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${e.deviceName}: ${e.status}',
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                      ],
-                    ),
-                ],
                 const SizedBox(height: 18),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -125,17 +88,7 @@ class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
                       icon: Icons.call_end,
                       label: 'Decline',
                       onTap: () {
-                        ref.read(ringSimProvider.notifier).clearEvents();
                         ctrl.reject();
-                      },
-                    ),
-                    _RoundBtn(
-                      color: PowerlineColors.stateVoicemail,
-                      icon: Icons.voicemail,
-                      label: 'Voicemail',
-                      onTap: () {
-                        ref.read(ringSimProvider.notifier).clearEvents();
-                        ctrl.sendToVoicemail();
                       },
                     ),
                     _RoundBtn(
@@ -143,7 +96,6 @@ class _IncomingCallOverlayState extends ConsumerState<IncomingCallOverlay> {
                       icon: Icons.call,
                       label: 'Answer',
                       onTap: () {
-                        ref.read(ringSimProvider.notifier).clearEvents();
                         ctrl.accept();
                       },
                     ),

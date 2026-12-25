@@ -176,8 +176,11 @@ test('ai-call guards', async () => {
   assert.equal((await run('ai-call.js', { ...bearer(), request: { headers: { authorization: 'Bearer wrong' } } }, aiCtx)).status, 401);
   assert.equal((await run('ai-call.js', bearer(), { ...aiCtx, AI_OUTBOUND: 'off' })).status, 503);
   assert.equal((await run('ai-call.js', bearer({ to: '911' }), aiCtx)).body.error, 'bad_destination');
-  assert.equal((await run('ai-call.js', bearer({ consent_timestamp: '' }), aiCtx)).body.error, 'consent_required');
-  assert.equal((await run('ai-call.js', bearer({ consent_source: '' }), aiCtx)).body.error, 'consent_required');
+  // App callers confirm once for their list; servers (n8n) are trusted with the bearer token.
+  const good = session.sign({ sub: 'shahedul' }, ctx.SESSION_SECRET, 60);
+  const app = (extra = {}) => ({ ...req(), session: good, to: '6076639669', tz: 'UTC', ...extra });
+  assert.equal((await run('ai-call.js', app(), aiCtx)).body.error, 'attestation_required');
+  assert.equal((await run('ai-call.js', bearer({ consent_timestamp: '', consent_source: '' }), { ...aiCtx, AI_OUTBOUND: 'off' })).status, 503);
   assert.equal((await run('ai-call.js', bearer(), { ...aiCtx, DNC_NUMBERS: '+16076639669' })).body.error, 'do_not_call');
   assert.equal((await run('ai-call.js', bearer(), { ...aiCtx, AI_CALL_HOURS: '0-0' })).body.error, 'outside_calling_hours');
 });
@@ -185,4 +188,54 @@ test('ai-call guards', async () => {
 test('ai-connect hangs up on machines', async () => {
   const x = (await run('ai-connect.js', { AnsweredBy: 'machine_end_beep', CallSid: 'CA9' }, aiCtx)).toString();
   assert.match(x, /<Hangup\/>/);
+});
+
+test('voice-outbound seat joins the agent conference', async () => {
+  const c = { ...ctx, WORKER_URL: 'https://api.example.com/' };
+  const x = (await run('voice-outbound.js', { From: 'client:shahedul', To: 'seat:cmp_abc', CallSid: 'CA77' }, c)).toString();
+  assert.match(x, /<Conference[^>]*endConferenceOnExit="true"[^>]*>seat-shahedul<\/Conference>/);
+  assert.match(x, /statusCallback="https:\/\/api.example.com\/twilio\/seat\?c=cmp_abc&amp;agent=shahedul&amp;leg=CA77"/);
+  const noWorker = (await run('voice-outbound.js', { From: 'client:shahedul', To: 'seat:cmp_abc' })).toString();
+  assert.doesNotMatch(noWorker, /Conference/);
+  const manual = (await run('voice-outbound.js', { From: 'client:shahedul', To: '6076639669' }, c)).toString();
+  assert.match(manual, /statusCallback="https:\/\/api.example.com\/twilio\/agent-call"/);
+});
+
+test('incoming-sms forwards to powerline-api and sends no reply', async () => {
+  const realFetch = global.fetch;
+  const seen = [];
+  global.fetch = async (url, init) => { seen.push({ url, init }); return { ok: true, status: 204 }; };
+  try {
+    const c = { ...ctx, WORKER_URL: 'https://api.example.com', WEBHOOK_KEY: 'k'.repeat(32) };
+    const x = (await run('incoming-sms.js', { From: '+15551234567', Body: 'Yes call me', MessageSid: 'SM1' }, c)).toString();
+    assert.doesNotMatch(x, /<Message/);
+    assert.equal(seen[0].url, 'https://api.example.com/hooks/sms-inbound');
+    assert.equal(seen[0].init.headers['X-PowerLine-Key'], 'k'.repeat(32));
+    assert.equal(JSON.parse(seen[0].init.body).body, 'Yes call me');
+  } finally { global.fetch = realFetch; }
+});
+
+test('incoming-sms derives the hook key from SESSION_SECRET when WEBHOOK_KEY is unset', async () => {
+  const realFetch = global.fetch;
+  const seen = [];
+  global.fetch = async (url, init) => { seen.push({ url, init }); return { ok: true, status: 204 }; };
+  try {
+    const c = { ...ctx, WORKER_URL: 'https://api.example.com' };
+    await run('incoming-sms.js', { From: '+15551234567', Body: 'hi', MessageSid: 'SM2' }, c);
+    const expected = require('crypto').createHmac('sha256', ctx.SESSION_SECRET).update('powerline-hooks').digest('hex');
+    assert.equal(seen[0].init.headers['X-PowerLine-Key'], expected);
+  } finally { global.fetch = realFetch; }
+});
+
+test('missed call notifies powerline-api', async () => {
+  const realFetch = global.fetch;
+  const seen = [];
+  global.fetch = async (url, init) => { seen.push({ url, init }); return { ok: true, status: 204 }; };
+  try {
+    const c = { ...ctx, WORKER_URL: 'https://api.example.com', WEBHOOK_KEY: 'k'.repeat(32) };
+    const x = (await run('sip-inbound.js', { DialCallStatus: 'no-answer', From: '+15551234567', CallSid: 'CA5' }, c)).toString();
+    assert.match(x, /<Record[^>]*transcribeCallback="https:\/\/api.example.com\/twilio\/transcription"/);
+    assert.equal(seen[0].url, 'https://api.example.com/hooks/missed-call');
+    assert.equal(JSON.parse(seen[0].init.body).outcome, 'voicemail');
+  } finally { global.fetch = realFetch; }
 });

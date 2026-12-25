@@ -13,7 +13,7 @@ import '../../domain/models/models.dart';
 import '../../domain/models/models2.dart';
 import '../../engines/routing/routing.dart';
 import '../local_store.dart';
-import '../seed/demo_seed.dart';
+import '../seed/starter_state.dart';
 import 'package:collection/collection.dart';
 
 const _uuid = Uuid();
@@ -203,9 +203,16 @@ class AppRepository {
 
   Future<void> init() async {
     final snap = await store.load();
-    _state = snap == null ? buildDemoSeed() : AppState.fromJson(snap);
+    if (snap == null) {
+      _state = buildStarterState();
+    } else {
+      final loaded = AppState.fromJson(snap);
+      _state = loaded.settings['demoMode'] == 'true'
+          ? stripSampleData(loaded)
+          : loaded;
+    }
     _changes.add(_state);
-    if (snap == null) await _persist();
+    await _persist();
   }
 
   Future<void> _persist() => store.save(_state.toJson());
@@ -573,14 +580,8 @@ class AppRepository {
     }
   }
 
-  Future<void> resetDemoData() async {
-    _state = buildDemoSeed();
-    _changes.add(_state);
-    await _persist();
-  }
-
   Future<void> deleteAllData() async {
-    _state = const AppState();
+    _state = buildStarterState();
     _changes.add(_state);
     await store.wipe();
   }

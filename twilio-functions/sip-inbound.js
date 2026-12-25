@@ -16,6 +16,21 @@ exports.handler = function (context, event, callback) {
     .filter(Boolean);
   const clientAgents = [...parseAgents(context.AGENTS).keys()];
 
+  // Tells powerline-api about a missed call (live feed + optional missed-call text).
+  // Never blocks or breaks the call: failures are logged and ignored.
+  function notifyMissed(outcome) {
+    const { hookKey } = require(Runtime.getFunctions()['session'].path);
+    const key = hookKey(context);
+    if (!context.WORKER_URL || !key) return Promise.resolve();
+    return fetch(`${String(context.WORKER_URL).replace(/\/$/, '')}/hooks/missed-call`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-PowerLine-Key': key },
+      body: JSON.stringify({ from: event.From, callSid: event.CallSid, outcome }),
+    })
+      .then((r) => { if (!r.ok) console.log(`MISSED_HOOK status=${r.status}`); })
+      .catch((e) => console.log(`MISSED_HOOK error=${e.message}`));
+  }
+
   // Third pass: voicemail finished recording.
   if (event.step === 'vm-done') {
     console.log(`VOICEMAIL sid=${event.CallSid} rec=${event.RecordingSid || 'none'} dur=${event.RecordingDuration || 0}`);
@@ -44,13 +59,13 @@ exports.handler = function (context, event, callback) {
           .then((aiXml) => {
             if (aiXml) {
               console.log(`AI_INBOUND sid=${event.CallSid}`);
-              return callback(null, ai.rawTwimlResponse(aiXml));
+              return notifyMissed('may').then(() => callback(null, ai.rawTwimlResponse(aiXml)));
             }
-            return callback(null, voicemail());
+            return notifyMissed('voicemail').then(() => callback(null, voicemail()));
           })
-          .catch(() => callback(null, voicemail()));
+          .catch(() => notifyMissed('voicemail').then(() => callback(null, voicemail())));
     }
-    return callback(null, voicemail());
+    return notifyMissed('voicemail').then(() => callback(null, voicemail()));
   }
 
   function voicemail() {
@@ -63,6 +78,9 @@ exports.handler = function (context, event, callback) {
       trim: 'trim-silence',
       action: '/sip-inbound?step=vm-done',
       method: 'POST',
+      ...(context.WORKER_URL
+        ? { transcribe: true, transcribeCallback: `${String(context.WORKER_URL).replace(/\/$/, '')}/twilio/transcription` }
+        : {}),
     });
     vm.say({ voice: 'Polly.Joanna' }, 'No message was recorded. Goodbye.');
     vm.hangup();
